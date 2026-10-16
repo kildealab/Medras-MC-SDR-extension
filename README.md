@@ -7,11 +7,12 @@ The SDR file contains information on the repaired genome. For more details, see 
 The SDR file is meant as an input to RadiSeq sequencing simulator, aiming to detect post-repair DNA structural variants after sequencing.
 
 Functions modified in Medras-MC are:
-  - medrasrepair.misrepairSpectrum_withoutput() as a drop in replacement of misrepairSpectrum()
+  - medrasrepair.misrepairSpectrum_SDR() as a drop in replacement of misrepairSpectrum(). (Medras-MC has been updated, this is no longer a drop in.)
   - The simulation wrapper medrasrepair.repairSimulation() to add functionality to output the SDR file.
 
 Functions added are:
-  - medrasrepair.postRepairDNA()
+  - medrasrepair.capture_stdout()
+  - medrasrepair.Spectrum_SDR()
   - The entire standardDnaRepair.py file.
 
 To output an SDR file, use medrasrepair.repairSimulation() with analysisFunction="SpectrumSDR".
@@ -34,8 +35,8 @@ SDRv2.1 Change log:
 
 SDRv2.0 Change log:
 - Added master header - SDR version
-- Changed master header - OLD chromosome size to INTACT chromosome size
-- Changed subheader - NEW chromosome size to MUTATED chromosome size
+- Changed master header - OLD chromosome size to INTACT chromosome size. (old chromosome size still used in the extension code)
+- Changed subheader - NEW chromosome size to MUTATED chromosome size. (new chromosome size still used in the extension code)
 - Added toggle at beginning of standardDnaRepair.py to toggle keep intact strand, print to console and save to current work directory
 - Changed formatting for subheader entries to not use python arrays and have unified format
 - Strand index is no longer continuous. 0 to 45 are always intact strands and 46+ are always mutated strands

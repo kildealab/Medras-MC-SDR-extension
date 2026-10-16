@@ -1,4 +1,4 @@
-# generate-SDR-with-medras-mc
+# Medras-MC-SDR-extension
 
 This repo builds on top of Medras-MC to output a Standard DNA Repair (SDR) file.
 

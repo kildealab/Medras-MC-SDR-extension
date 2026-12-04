@@ -41,8 +41,9 @@ import copy
 from . import medrasparser
 from . import misrepaircalculator as calcMR 
 from . import analyzeAberrations
-from . import standardDnaRepair
 
+#part of Zhenlun's code
+from . import standardDnaRepair
 import io
 from contextlib import redirect_stdout
 
@@ -51,6 +52,7 @@ sigma = 0.04187 # Misrepair range, as fraction of nuclear radius
 maxExposures = 1000  # Maximum exposures per file to simulate
 repeats = 50		 # Number of repeats for each exposure
 minMisrepSize = 0 	 # Neglect misrepair events separated by less than this genetic distance (MBP)
+repairFailure = True # Include repair failure for correct end joining
 
 # Options for fidelity repair output
 writeKinetics = True
@@ -77,7 +79,7 @@ def sort_nicely( l ):
 ###################
 def prepareDamage(misrepairList, remainingBreaks, chromosomes):
 	# Trim misrepair list - store chromosome, genetic position, and orientation of each break (a&b)
-	trimMisrep = [ [[a[3][1],a[4],a[5],a[1]], [b[3][1],b[4],b[5],a[1]] ] for a,b,c,d in misrepairList] 
+	trimMisrep = [ [[a[3][1],a[4],a[5],a[1]], [b[3][1],b[4],b[5],b[1]] ] for a,b,c,d in misrepairList]
 	# Extract same data for remaining breaks
 	trimBreaks = [ [a[3][1],a[4],a[5],a[1]] for a in remainingBreaks]
 
@@ -99,16 +101,17 @@ def prepareDamage(misrepairList, remainingBreaks, chromosomes):
 
 def listAcentricSizes(baseChromosomes, finalChromosomes,pos=0.5):
 	fullChroms = analyzeAberrations.characteriseChroms(finalChromosomes)
-	print('\n\nAcentric sizes:')
+	print('\n\nAcentric sizes:', end='\t')
+	acentrics = []
 	for c in fullChroms:
 		centromereCount = analyzeAberrations.centricCount(c,baseChromosomes,pos)
 
 		if centromereCount==0:
 			theSize = sum( abs(f[1]-f[2]) for f in c[3])
-			print(theSize)
+			acentrics.append(theSize)
+	print('\t'.join(map(str, sorted(acentrics))))
 
-
-def misrepairSpectrum(fileData, header, fileName):
+def misrepairSpectrum(fileData, header, fileName, capture_output=False):
 	allBreaks, scaledSigma, meanE, complexity, complexitySd, dose, emptySets = fileData
 	radius = scaledSigma/sigma
 
@@ -129,17 +132,33 @@ def misrepairSpectrum(fileData, header, fileName):
 	fullFrags = []
 	allChroms = []
 	allRings = []
+
+	#part of Zhenlun's code
+	repair_result = []
+	captured_logs = []
+
 	for m,breakList in enumerate(allBreaks):
 		if m>=maxExposures:
 			break
-		misrepList,repList, remBreaks = calcMR.singleRepair(fileName, copy.deepcopy(breakList), None, 
-															scaledSigma, finalTime = simulationLimit)
+		misrepList,repList, remBreaks = calcMR.singleRepair(copy.deepcopy(breakList), None, 
+															scaledSigma, finalTime = simulationLimit,
+															chromSizes = chromSizes, repairFailure=repairFailure)
 		trimMisrep, trimRemBreaks = prepareDamage(misrepList, remBreaks, baseChromosomes)
 
-		chroms, rings, frags = analyzeAberrations.doRepair(baseChromosomes, trimMisrep, 
-			                        remBreaks = trimRemBreaks, index=m, breaks=len(breakList)//2, 
-			                        baseBreaks=breakList, plot = doPlot, allFragments=allFragments, 
-			                        outFile = fileName+str(m)+'.png')
+		#Zhenlun modified here
+		(chroms, rings, frags), log = capture_stdout(
+			analyzeAberrations.doRepair,
+			baseChromosomes, trimMisrep, 
+			remBreaks = trimRemBreaks, index=m, 
+			breaks=len(breakList)//2, baseBreaks=breakList, 
+			plot = doPlot, allFragments=allFragments, 
+			outFile = fileName+str(m)+'.png',
+			enable=capture_output
+		)
+		
+		if capture_output:
+					repair_result.append([baseChromosomes, chroms, rings])
+					captured_logs.append(log)
 
 		frags = [f+[m] for f in frags]
 		fullFrags += frags
@@ -148,74 +167,11 @@ def misrepairSpectrum(fileData, header, fileName):
 	if listAcentrics:
 		listAcentricSizes(baseChromosomes, allChroms+allRings)
 
+	#Zhenlun modified here
+	if capture_output:
+		return repair_result, captured_logs
+
 	return None
-
-#perfer this one
-def misrepairSpectrum_SDR(fileData, header, fileName, capture_output=False):
-    allBreaks, scaledSigma, meanE, complexity, complexitySd, dose, emptySets = fileData
-    radius = scaledSigma/sigma
-
-    print('Data for: '+fileName)
-    if len(allBreaks)==0:
-        print('No damage in file')
-        return None
-
-    firstBreak = allBreaks[0][0]
-    if firstBreak[3][0] == -1:
-        print('No chromosome IDs found in data file, aborting!')
-        return None
-
-    noChroms = header['Chromosomes'][0]
-    baseChromosomes = [[n,0,header['Chromosomes'][1][n]] for n in range(noChroms)]
-
-    fullFrags = []
-    allChroms = []
-    allRings = []
-
-    repair_result = []
-    captured_logs = []
-
-    for m, breakList in enumerate(allBreaks):
-        if m >= maxExposures:
-            break
-
-        misrepList, repList, remBreaks = calcMR.singleRepair(
-            fileName, copy.deepcopy(breakList), None,
-            scaledSigma, finalTime=simulationLimit
-        )
-        trimMisrep, trimRemBreaks = prepareDamage(misrepList, remBreaks, baseChromosomes)
-
-        # --- 1/2 differences is here ---
-        (chroms, rings, frags), log = capture_stdout(
-            analyzeAberrations.doRepair,
-            baseChromosomes, trimMisrep,
-            remBreaks=trimRemBreaks, index=m,
-            breaks=len(breakList)//2, baseBreaks=breakList,
-            plot=doPlot, allFragments=allFragments,
-            outFile=fileName+str(m)+'.png',
-            enable=capture_output
-        )
-
-        if capture_output:
-            repair_result.append([baseChromosomes, chroms, rings])
-            captured_logs.append(log)
-		# --- 1/2 difference is here ---
-
-        frags = [f+[m] for f in frags]
-        fullFrags += frags
-        allChroms += chroms
-        allRings += rings
-
-    if listAcentrics:
-        listAcentricSizes(baseChromosomes, allChroms + allRings)
-
-	# --- 2/2 differences is here ---
-    if capture_output:
-        return repair_result, captured_logs
-	# --- 2/2 differences is here ---
-
-    return None
-
 
 ###################
 #
@@ -242,22 +198,23 @@ def summariseKinetics(repairTimes):
 
 # Generate a set of summary statistics for a file
 def summariseFidelity(fileName, complexity, outputs):
-	totalBreaks = 1.0*sum(o[0] for o in outputs)
+	totalBreaks = sum(o[0] for o in outputs)
 	averageBreaks = np.mean([o[0] for o in outputs])
 	breakStdev = np.std([o[0] for o in outputs])
 
 	if totalBreaks>0:
 		averageMisrep = np.mean([o[0]*o[1] for o in outputs])/averageBreaks
 		misrepStdev   = np.std([o[1] for o in outputs])
-		fileAverages = [sum([o[n]*o[0] for o in outputs])/totalBreaks for n in range(3,6)]
+		averageInterChrom = sum([o[3]*o[1]*o[0] for o in outputs])/sum([o[1]*o[0] for o in outputs])
+		otherAverages = [sum([o[n]*o[0] for o in outputs])/totalBreaks for n in range(4,6)]
 	else:
 		averageMisrep=0 
 		misrepStdev = 0 
-		fileAverages = [0,0,0]
+		averageInterChrom = 0
+		otherAverages = [0,0,0]
 	smry = (fileName+'\tSummary\t'+str(totalBreaks)+'\t'+str(complexity)+'\t'+str(averageBreaks)+
 		   '\t'+str(breakStdev)+'\t'+str(averageMisrep)+'\t'+str(misrepStdev)+'\t'+
-		   str(fileAverages[0]) )
-	#smry+= '\t\t'+'\t'.join(map(str,fileAverages[1:]))
+		   str(averageInterChrom) )
 	return smry
 
 fidelityRun = False
@@ -288,16 +245,17 @@ def repairFidelity(fileData, header, fileName):
 		else:
 			repairData = calcMR.fullRepair(breakList, scaledSigma, repeats=repeats, 
 										   addFociClearance=addFociDelay, radius=radius, 
-										   chromSizes = chromSizes, sizeLimit = minMisrepSize)
+										   chromSizes = chromSizes, sizeLimit = minMisrepSize,
+										   repairFailure=repairFailure)
 
 		# Unpack repair data
-		mean, stdevRate, interChromRate, repTimes, analyticMisrep, etaSum = repairData
-		outputs.append([len(breakList)/2.0, mean, stdevRate, 
+		meanMisrep, stdevRate, interChromRate, repTimes, analyticMisrep, etaSum = repairData
+		outputs.append([len(breakList)/2.0, meanMisrep, stdevRate, 
 					   interChromRate, analyticMisrep, etaSum])
 		outputTimes+=repTimes
 
 		# Write misrepair and kinetic data
-		print(mean,'\t', stdevRate,'\t',interChromRate, end='')
+		print(meanMisrep,'\t', stdevRate,'\t',interChromRate, end='')
 		#print('\t\t','\t'.join(map(str,[analyticMisrep, etaSum])), end='')
 		if writeAllKinetics:
 			print('\t\t', summariseKinetics(repTimes), end='')
@@ -336,6 +294,7 @@ def misrepairSeparation(fileData,header,fileName):
 	radius = scaledSigma/sigma
 	maxSeparation = 2*radius
 	rBins = [n*(maxSeparation*1.0/bins) for n in range(bins+1)]
+	chromSizes = header['Chromosomes'][1]
 
 	# For first run, print header
 	global separationRun
@@ -353,7 +312,7 @@ def misrepairSeparation(fileData,header,fileName):
 			break
 		totBreaks+=len(breakList)
 		for n in range(repeats):
-			misrepList,repList, remBreaks = calcMR.singleRepair(copy.deepcopy(breakList), None, scaledSigma)
+			misrepList,repList, remBreaks = calcMR.singleRepair(copy.deepcopy(breakList), None, scaledSigma, repairFailure=repairFailure, chromSizes=chromSizes)
 			misrepairSeps+=[mis[2] for mis in misrepList]
 
 	m = m+1 # Total exposures counted
@@ -473,6 +432,10 @@ def trackBreaks(fileData,header,fileName):
 	retString = "\t".join(map(str,[fileName,totalTracks,totalBreaks,totalBreaks/totalTracks]))
 	return retString
 
+
+
+
+#Part of Zhenlun's code
 def capture_stdout(func, *args, enable=False, **kwargs):
     if not enable:
         return func(*args, **kwargs), None
@@ -483,7 +446,7 @@ def capture_stdout(func, *args, enable=False, **kwargs):
     return result, f.getvalue()
 
 def Spectrum_SDR(fileData, header, fileName):
-	repair_results, captured_logs = misrepairSpectrum_SDR(fileData, header, fileName, True)
+	repair_results, captured_logs = misrepairSpectrum(fileData, header, fileName, True)
 	standardDnaRepair.medras_bridge(repair_results, header, fileName, captured_logs)
 	return None
 

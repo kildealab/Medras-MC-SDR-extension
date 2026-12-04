@@ -47,7 +47,7 @@ class Master_header:
     def list_of_header_lines(self):
         # return a list of strings, each string is a line in the header section of the SDR file.
         header_lines = []
-        header_lines.append("SDR Version, SDRv2.2;")
+        header_lines.append("SDR Version, SDRv2.3;")
         header_lines.append(f"Author, {self.author};")
         header_lines.append(f"Associated SDD File, {self.associated_sdd_file};")
         header_lines.append(f"Cell Cycle Phase, {self.cell_cycle_phase};")

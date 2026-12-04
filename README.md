@@ -1,6 +1,6 @@
 # Medras-MC-SDR-extension
 
-This repo builds on top of Medras-MC to output a Standard DNA Repair (SDR) file.
+This repo builds on top of [github.com/sjmcmahon/Medras-MC](https://github.com/sjmcmahon/Medras-MC) to output a Standard DNA Repair (SDR) file.
 
 The SDR format contains structural variations (SVs) on the post-repair genome. For specifics of each field, see this proposal: https://www.overleaf.com/project/6ae2588f34a855332b2b307a/share#5f81870d88a34dac55d16c8c074235d36ad1605c8cde85a2
 
@@ -16,6 +16,10 @@ Functions added are:
   - The entire standardDnaRepair.py file.
 
 To output an SDR file, use medrasrepair.repairSimulation() with analysisFunction="SpectrumSDR".
+
+SDRv2.3 Change log:
+- updated to the newest version of Medras-MC as of November 2026.
+- no functional change compared to v2.3.
 
 SDRv2.2 Change log:
 - Added cell cycle phase. Please note that as in the SDD format, the value can be an integer only or an integer with a float. 
